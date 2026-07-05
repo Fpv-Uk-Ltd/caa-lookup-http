@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CAA Operator/Flyer ID Lookup</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+      background-color: #f5f5f5;
+    }
+
+    h1 {
+      color: #1d70b8;
+      border-bottom: 4px solid #1d70b8;
+      padding-bottom: 10px;
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      margin-bottom: 5px;
+      color: #0b0c0c;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      font-size: 16px;
+      border: 2px solid #0b0c0c;
+      border-radius: 0;
+    }
+
+    input[type="text"]:focus {
+      outline: 3px solid #ffdd00;
+      outline-offset: 0;
+      border-color: #0b0c0c;
+    }
+
+    button {
+      background-color: #00703c;
+      color: white;
+      padding: 12px 24px;
+      font-size: 18px;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    button:hover {
+      background-color: #005a30;
+    }
+
+    button:disabled {
+      background-color: #b1b4b6;
+      cursor: not-allowed;
+    }
+
+    .result-container {
+      margin-top: 30px;
+      padding: 20px;
+      background-color: white;
+      border-left: 5px solid #1d70b8;
+      display: none;
+    }
+
+    .result-container.show {
+      display: block;
+    }
+
+    .result-container.error {
+      border-left-color: #d4351c;
+    }
+
+    .result-container.success {
+      border-left-color: #00703c;
+    }
+
+    .result-container.expired {
+      border-left-color: #f47738;
+    }
+
+    .result-container.not-found {
+      border-left-color: #d4351c;
+    }
+
+    .result-item {
+      margin-bottom: 10px;
+    }
+
+    .result-label {
+      font-weight: bold;
+      color: #505a5f;
+    }
+
+    .result-value {
+      color: #0b0c0c;
+    }
+
+    .status-valid {
+      color: #00703c;
+      font-weight: bold;
+    }
+
+    .status-expired {
+      color: #d4351c;
+      font-weight: bold;
+    }
+
+    .status-organisation {
+      color: #1d70b8;
+      font-weight: bold;
+    }
+
+    .status-not-found {
+      color: #d4351c;
+      font-weight: bold;
+    }
+
+    .loading {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .loading.show {
+      display: flex;
+    }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 3px solid #f3f3f3;
+      border-top: 3px solid #1d70b8;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .hint {
+      color: #505a5f;
+      font-size: 14px;
+      margin-top: 5px;
+    }
+  </style>
+</head>
+<body>
+  <h1>CAA Operator/Flyer ID Lookup</h1>
+  <p>Check the registration status of a drone operator or flyer on the UK CAA register.</p>
+
+  <form id="lookupForm">
+    <div class="form-group">
+      <label for="operatorId">Operator ID / Flyer ID</label>
+      <input type="text" id="operatorId" name="id" placeholder="e.g. GBR-OP-XXXXXXXXXX" required>
+      <p class="hint">The unique registration ID starting with GBR-OP or GBR-RP</p>
+    </div>
+
+    <div class="form-group">
+      <label for="firstName">First Name</label>
+      <input type="text" id="firstName" name="fname" placeholder="e.g. John" required>
+    </div>
+
+    <div class="form-group">
+      <label for="lastName">Last Name</label>
+      <input type="text" id="lastName" name="lname" placeholder="e.g. Smith" required>
+    </div>
+
+    <button type="submit" id="submitBtn">Check Registration</button>
+  </form>
+
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <span>Checking registration...</span>
+  </div>
+
+  <div class="result-container" id="resultContainer">
+    <h2>Result</h2>
+    <div id="resultContent"></div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get('id');
+      const fname = params.get('fname');
+      const lname = params.get('lname');
+
+      if (id) document.getElementById('operatorId').value = id;
+      if (fname) document.getElementById('firstName').value = fname;
+      if (lname) document.getElementById('lastName').value = lname;
+
+      if (id && fname && lname) {
+        document.getElementById('lookupForm').dispatchEvent(new Event('submit'));
+      }
+    });
+
+    document.getElementById('lookupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const operatorId = document.getElementById('operatorId').value.trim();
+      const firstName = document.getElementById('firstName').value.trim();
+      const lastName = document.getElementById('lastName').value.trim();
+
+      if (!operatorId || !firstName || !lastName) {
+        alert('Please fill in all fields');
+        return;
+      }
+
+      const submitBtn = document.getElementById('submitBtn');
+      const loading = document.getElementById('loading');
+      const resultContainer = document.getElementById('resultContainer');
+
+      submitBtn.disabled = true;
+      loading.classList.add('show');
+      resultContainer.classList.remove('show', 'error', 'success', 'expired', 'not-found');
+
+      try {
+        const response = await fetch(`/api/lookup?id=${encodeURIComponent(operatorId)}&fname=${encodeURIComponent(firstName)}&lname=${encodeURIComponent(lastName)}`);
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || 'Lookup failed');
+        }
+
+        displayResult(data);
+
+      } catch (error) {
+        resultContainer.classList.add('show', 'error');
+        document.getElementById('resultContent').innerHTML = `
+          <div class="result-item">
+            <span class="result-label">Error:</span>
+            <span class="result-value">${error.message}</span>
+          </div>
+        `;
+      } finally {
+        submitBtn.disabled = false;
+        loading.classList.remove('show');
+      }
+    });
+
+    function displayResult(data) {
+      const resultContainer = document.getElementById('resultContainer');
+      const resultContent = document.getElementById('resultContent');
+
+      let statusClass = 'status-valid';
+      let containerClass = 'success';
+
+      if (data.status.includes('No registration found')) {
+        statusClass = 'status-not-found';
+        containerClass = 'not-found';
+      } else if (data.status.includes('Expired')) {
+        statusClass = 'status-expired';
+        containerClass = 'expired';
+      } else if (data.isOrganisation) {
+        statusClass = 'status-organisation';
+      }
+
+      resultContainer.classList.add('show', containerClass);
+
+      resultContent.innerHTML = `
+        <div class="result-item">
+          <span class="result-label">Operator/Flyer ID:</span>
+          <span class="result-value">${data.operatorId}</span>
+        </div>
+        <div class="result-item">
+          <span class="result-label">Name:</span>
+          <span class="result-value">${data.firstName} ${data.lastName}</span>
+        </div>
+        <div class="result-item">
+          <span class="result-label">Status:</span>
+          <span class="result-value ${statusClass}">${data.status}</span>
+        </div>
+        ${data.isOrganisation ? `
+        <div class="result-item">
+          <span class="result-label">Organisation Name:</span>
+          <span class="result-value">${data.organisationName}</span>
+        </div>
+        ` : ''}
+        <div class="result-item">
+          <span class="result-label">Expiry Date:</span>
+          <span class="result-value">${data.expiryDate}</span>
+        </div>
+      `;
+    }
+  </script>
+</body>
+</html>
